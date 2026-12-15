@@ -1,7 +1,6 @@
 # Neuro-symbolic CEGIS for EPR
 
-Milestone 1 checks universally quantified relational invariants for a Lock Server.
-No API credentials, Dafny or standalone Z3 executable are needed.
+Three benchmarks support offline Z3 verification and optional Gemini candidate generation. Offline tests require no credentials.
 
 ## Reproduce on Windows
 
@@ -21,7 +20,7 @@ The logs under validation/ describe the original Linux sandbox only.
 
 ## Acceptance cases
 
-The local suite has 32 tests. The demo exits unsuccessfully on unexpected outcomes.
+The demo covers Lock Server. The demo exits unsuccessfully on unexpected outcomes.
 Model element names and domain sizes may vary. Compare the logical facts.
 
 | Input | Expected result | Checks |
@@ -53,3 +52,31 @@ The default 5000 ms limit applies to each solver check individually.
 
 See [the language and evaluation notes](LANGUAGE.md) for the syntax,
 translation tests and proposed feedback comparison.
+
+## Benchmarks and CEGIS
+
+See [2PC](docs/two-phase-commit.md) and [quorum agreement](docs/consensus.md).
+The general consensus verifier uses a quantified intersection axiom. The
+strict EPR regression proof covers its reference clauses only.
+
+Run from PowerShell with an existing GEMINI_API_KEY. Live calls can incur
+charges. Supply environment variable names only, never key values on the
+command line. A new process reads the selected key each time.
+
+    .\.venv\Scripts\python.exe -m src.run_cegis
+    .\.venv\Scripts\python.exe -m src.run_cegis --protocol two_phase_commit --mode cegis_binary --limit 3
+    .\.venv\Scripts\python.exe -m src.run_cegis --protocol consensus --mode cegis_cti --limit 3 --key-env GEMINI_API_KEY_ALT
+
+The default is lock_server, zero_shot, gemini-3.1-flash-lite. Override with
+GEMINI_MODEL or --model. HTTP 402 requires checking the selected project's
+billing or switching to another authorized Gemini key. No automatic failover.
+
+Each CLI run starts independently. For paired comparisons pass the initial
+Attempt.reply to run(..., first=reply) on the same protocol. The limit
+includes that first attempt. Both retry modes retain prior answers and use
+the same generic formatting feedback on invalid JSON or DSL. Only cegis_cti
+includes counterexamples in the next prompt. Local output can show CTIs in
+any mode. Verification success, timeout and unknown stop generation.
+Generation errors interrupt the run. Token totals are SDK metadata per reply.
+A different provider needs a generate(prompt) adapter returning src.cegis.Reply.
+Offline tests use scripted replies and real Z3, not measured model performance.
