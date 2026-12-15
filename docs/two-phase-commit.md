@@ -1,4 +1,4 @@
-# Two-phase commit benchmark, draft for review
+# Two-phase commit benchmark
 
 Scope: one transaction, one coordinator, a fixed nonempty uninterpreted
 Participant sort of arbitrary size. This is a safety abstraction inspired by
@@ -59,4 +59,30 @@ each of five clauses across six actions, giving 35 queries.
 - Reject a false initial claim such as K. Test frame conditions, including
   preservation of votes after a commit. Do not require fixed Z3 element names.
 
-These are predictions pending implementation and solver validation.
+## Evidence and scope
+
+Run `python -m pytest -qs tests/test_two_phase_commit.py` in the project environment.
+The strengthened model passed all 35 unbounded checks. Safety alone first
+fails at Reject: agreement permits a committed participant without a recorded
+yes vote. The Reject guard permits that participant to abort. C implies K
+and K implies P exclude this unreachable state. The ReceiveCommit example
+above is another possible witness when that action is checked separately.
+
+Reference: [TwoPhase.tla](https://github.com/tlaplus/Examples/blob/master/specifications/transaction_commit/TwoPhase.tla),
+especially TPInit and the seven actions in TPNext. The test transcribes these
+actions in Python, representing persistent Commit/Abort messages by the TM
+decision that emits them atomically. P tracks sent Prepared messages even
+after abort. C and A project RM states. K and B project TM decisions.
+TMRcvPrepared changes only the hidden receipt set. TMCommit requires all
+receipts, hence all sends, while DecideCommit requires only all sends.
+Repeated delivery with no visible change is a stutter. The reference receives
+decisions without our pending guard, so coverage of changing receives matters.
+
+For two participants the test explores 56 reachable reference states and 153
+enabled action instances. 56 project to stutters. For the other 97 it checks
+the corresponding abstract step with both endpoint valuations fixed and an
+exact two-element domain. Both unanimous outcomes occur. This is one-way
+bounded evidence using a manual transcription, not a TLC or TLAPS run.
+A general transfer theorem still needs initial-state correspondence, step
+simulation up to stuttering, and preservation of agreement for arbitrary
+participant sets. The unbounded proof applies to the Python model alone.
