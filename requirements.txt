@@ -1,0 +1,6 @@
+z3-solver
+google-genai
+pytest
+pydantic
+matplotlib
+pandas
