@@ -22,6 +22,7 @@ class Generator(Protocol):
 class Attempt:
     reply: Reply
     result: VerificationResult | None
+    parse_error: str | None = None
 
     @property
     def status(self):
@@ -50,25 +51,33 @@ def check_reply(protocol, reply):
         clauses = json.loads(reply.text)
         if not (isinstance(clauses, list) and len(clauses) <= 12 and
                 all(isinstance(c, str) and len(c) <= 1000 for c in clauses)):
-            return Attempt(reply, None)
-    except (ValueError, RecursionError):
-        return Attempt(reply, None)
+            return Attempt(reply, None, "Invalid clause array or size")
+    except (ValueError, RecursionError) as exc:
+        return Attempt(reply, None, f"JSON: {exc}")
     try:
         return Attempt(reply, verify(protocol, clauses))
-    except DSLParseError:
-        return Attempt(reply, None)
+    except DSLParseError as exc:
+        return Attempt(reply, None, f"DSL: {exc}")
 
 
-def run(protocol, generator: Generator, mode, limit=3, first=None):
+DISTILLED = "cegis_cti_distilled"
+ALL_MODES = (*MODES, DISTILLED)
+
+
+def run(protocol, generator: Generator, mode, limit=3, first=None, observe=None, *, seed=None):
     """Reuse a raw first reply for paired trials on the same protocol."""
-    if mode not in MODES or limit < 1:
+    if mode not in ALL_MODES or limit < 1:
         raise ValueError("Invalid mode or attempt limit")
+    if seed is not None:
+        first = seed.reply
     prompt = initial_prompt(protocol)
     history = []
     for i in range(1 if mode == "zero_shot" else limit):
         reply = first if i == 0 and first is not None else generator.generate(prompt)
-        attempt = check_reply(protocol, reply)
+        attempt = seed if i == 0 and seed is not None else check_reply(protocol, reply)
         history.append(attempt)
+        if observe:
+            observe(prompt, attempt, i == 0 and first is not None)
         if attempt.status not in ("failed", "invalid"):
             break
         if attempt.status == "invalid":
@@ -77,5 +86,8 @@ def run(protocol, generator: Generator, mode, limit=3, first=None):
             feedback = "Verification failed."
             if mode == "cegis_cti":
                 feedback += "\n" + attempt.result.cti.format_readable()
+            elif mode == DISTILLED:
+                from .distilled import distilled
+                feedback += "\n" + distilled(protocol, attempt.result.cti)
         prompt += f"\nPrevious answer: {reply.text}\n{feedback}\nReturn a revised complete array."
     return history

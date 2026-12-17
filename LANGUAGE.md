@@ -18,16 +18,19 @@ optional syntax. Quoted text is literal.
     implies  = disj ["=>" implies]
     disj     = conj {"or" conj}
     conj     = unary {"and" unary}
-    unary    = "not" unary | "(" iff ")" | atom
-    atom     = id ("==" | "!=") id | id ["(" [id {"," id}] ")"]
+    unary    = "not" unary | "(" formula ")" | atom
+    atom     = "true" | "false" | id ("==" | "!=") id | id ["(" [id {"," id}] ")"]
 
 Identifiers match [A-Za-z_][A-Za-z_0-9]* and are case sensitive. Whitespace
-separates words. Reserved words are forall, exists, not, and, or. Only a
-leading universal prefix is supported. General EPR also permits a leading
+separates words. Reserved words are forall, exists, not, and, or, true and false.
+Boolean literals are formulas. Parenthesized forall blocks are accepted
+inside conjunctions, disjunctions and implication conclusions. They cannot
+occur under negation, equivalence or an implication antecedent. Inner
+variables are local and cannot shadow outer variables. General EPR also permits a leading
 existential block before universals. Declare each variable once with a known
 sort. Compare only variables of the same sort. Use declared relations with
 their exact argument count and sorts. Zero-argument flags accept F or F().
-Use current-state names only. No arithmetic, nested quantifiers, Python,
+Use current-state names only. No arithmetic, Python,
 comments or undeclared constants. Implication associates to the right.
 
 Example for an unrelated signature with sort Item and unary predicates

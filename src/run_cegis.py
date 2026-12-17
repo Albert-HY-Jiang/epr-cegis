@@ -1,7 +1,7 @@
 """Run a single protocol from the project root."""
 import argparse
 import os
-from .cegis import MODES, run
+from .cegis import ALL_MODES, run
 from .gemini import Gemini
 from .protocols.lock_server import LockServer
 from .protocols.two_phase_commit import TwoPhaseCommit
@@ -13,7 +13,7 @@ PROTOCOLS = {p.name: p for p in (LockServer, TwoPhaseCommit, Consensus)}
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--protocol", choices=PROTOCOLS, default=LockServer.name)
-    parser.add_argument("--mode", choices=MODES, default="zero_shot")
+    parser.add_argument("--mode", choices=ALL_MODES, default="zero_shot")
     parser.add_argument("--limit", type=int, default=3)
     parser.add_argument("--model", default=os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite"))
     parser.add_argument("--key-env", default="GEMINI_API_KEY")

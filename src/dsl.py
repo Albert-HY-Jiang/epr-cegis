@@ -10,7 +10,7 @@ class DSLParseError(ValueError):
 
 _TOKEN = re.compile(r'<=>|=>|==|!=|[A-Za-z_][A-Za-z_0-9]*|[(),:.]')
 _ID = re.compile(r'[A-Za-z_][A-Za-z_0-9]*\Z')
-_RESERVED = {'forall', 'exists', 'not', 'and', 'or'}
+_RESERVED = {'forall', 'exists', 'not', 'and', 'or', 'true', 'false'}
 
 
 def _tokenize(text: str) -> list[str]:
@@ -60,7 +60,36 @@ class _Parser:
         return token
 
     def parse(self):
-        if self.accept('forall'):
+        expr = self.quantified()
+        if self.peek() is not None:
+            raise DSLParseError(f'Unexpected trailing token {self.peek()!r}')
+        if "forall" in self.tokens[1:]:
+            self.validate_scope(expr)
+        return expr
+
+    def validate_scope(self, expr):
+        # Nested universals must remain universal when moved to the front.
+        # Negation, implication antecedents and equivalence can reverse polarity.
+        pending = [(expr, True)]
+        while pending:
+            term, allowed = pending.pop()
+            if z3.is_quantifier(term):
+                if not allowed:
+                    raise DSLParseError('Nested forall unsupported under not, <=> or an implication antecedent')
+                pending.append((term.body(), True))
+            elif z3.is_implies(term):
+                pending.extend([(term.arg(0), False), (term.arg(1), allowed)])
+            else:
+                child_allowed = allowed and (z3.is_and(term) or z3.is_or(term))
+                pending.extend((child, child_allowed) for child in term.children())
+
+    def quantified(self):
+        if not self.accept('forall'):
+            return self.iff()
+        outer = self.variables
+        self.variables = outer.copy()
+        bound = []
+        try:
             while True:
                 name = self.identifier()
                 self.expect(':')
@@ -70,13 +99,13 @@ class _Parser:
                 if name in self.variables:
                     raise DSLParseError(f'Duplicate quantified variable {name!r}')
                 self.variables[name] = z3.Const(name, self.protocol.sorts[sort])
+                bound.append(self.variables[name])
                 if not self.accept(','):
                     break
             self.expect('.')
-        expr = self.iff()
-        if self.peek() is not None:
-            raise DSLParseError(f'Unexpected trailing token {self.peek()!r}; quantifiers must be leading')
-        return z3.ForAll(list(self.variables.values()), expr) if self.variables else expr
+            return z3.ForAll(bound, self.iff())
+        finally:
+            self.variables = outer
 
     def iff(self):
         left = self.implies()
@@ -104,7 +133,7 @@ class _Parser:
         if self.accept('not'):
             return z3.Not(self.negation())
         if self.accept('('):
-            expr = self.iff()
+            expr = self.quantified()
             self.expect(')')
             return expr
         return self.atom()
@@ -115,6 +144,9 @@ class _Parser:
         return self.variables[name]
 
     def atom(self):
+        if self.peek() in ('true', 'false'):
+            self.i += 1
+            return z3.BoolVal(self.tokens[self.i - 1] == 'true')
         name = self.identifier()
         op = self.peek()
         if op in ('==', '!='):

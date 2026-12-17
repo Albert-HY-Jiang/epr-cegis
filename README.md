@@ -80,3 +80,20 @@ any mode. Verification success, timeout and unknown stop generation.
 Generation errors interrupt the run. Token totals are SDK metadata per reply.
 A different provider needs a generate(prompt) adapter returning src.cegis.Reply.
 Offline tests use scripted replies and real Z3, not measured model performance.
+
+## Thinking pilot
+
+Run one paid trial with python -m src.thinking_trial from the activated environment.
+Use --swap for optional relation synonyms only. The trial keeps the protocol
+semantics and varies minimal versus medium thinking on Gemini 3.6 Flash,
+temperature 0.2, 4096 output tokens, at most three attempts. Offline analysis:
+python -m src.trial_report results/<trial-directory>. Pricing assumes December
+2026 standard USD rates of 0.75 per million input and 3.75 per million output.
+
+runs.csv counts first-answer tokens in each method's logical trajectory.
+Request IDs point into requests.json. Bill each unique request once.
+Blank thinking fields mean unavailable. Wall time measures actual elapsed
+method execution, excluding shared generation on replay. Z3 milliseconds
+sum solver.check calls only. Each method rechecks its shared answer.
+Requests include prompts, raw replies, parser diagnostics and CTIs. The
+offline report compares recorded SDK prompts to expected retry text.

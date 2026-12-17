@@ -73,3 +73,35 @@ def test_translation_against_direct_z3(protocol, state, index):
         solver.set(timeout=5000)
         solver.add(z3.Xor(parse_formula(text, protocol, state), reference))
         assert solver.check() == z3.unsat, text
+
+
+@pytest.mark.parametrize("state", ["pre", "post"])
+def test_literal_and_scoped_forall(protocol, state):
+    def parse(text):
+        return parse_formula(text, protocol, state)
+
+    assert z3.is_true(parse("true"))
+    assert z3.is_false(parse("false"))
+    pairs = [
+        ("Flag => false", "not Flag"),
+        ("forall S:Server. semaphore(S) => (forall C:Client. link(C,S) => false)",
+         "forall S:Server, C:Client. semaphore(S) => not link(C,S)"),
+    ]
+    for left, right in pairs:
+        solver = z3.Solver()
+        solver.add(z3.Xor(parse(left), parse(right)))
+        assert solver.check() == z3.unsat
+
+
+@pytest.mark.parametrize("text", [
+    "forall false:Client. true", "forall S:Server. semaphore(true)",
+    "not (forall S:Server. semaphore(S))",
+    "(forall S:Server. semaphore(S)) => Flag",
+    "Flag <=> (forall S:Server. semaphore(S))",
+    "forall S:Server. (forall S:Client. true)",
+    "(forall S:Server. semaphore(S)) and semaphore(S)",
+    "forall S:Server. semaphore(Undeclared)",
+])
+def test_reject_unsafe_scope_or_literal(protocol, text):
+    with pytest.raises(DSLParseError):
+        parse_formula(text, protocol)

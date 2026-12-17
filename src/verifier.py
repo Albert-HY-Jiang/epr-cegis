@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 from itertools import product
 from typing import Literal
 import z3
+from time import perf_counter
 from .dsl import parse_formula
 from .protocols.base import Protocol, Transition
 
@@ -41,6 +42,7 @@ class VerificationResult:
     cti: CTI | None = None
     reason: str | None = None
     checks: int = 0
+    z3_ms: float = 0.0
     failure_type: str | None = None
     transition_name: str | None = None
     violated_conjunct: str | None = None
@@ -93,15 +95,18 @@ def verify(protocol: Protocol, strengthening: list[str], timeout_ms: int = 5000)
     post = [parse_formula(text, protocol, 'post') for text in texts]
     axioms = protocol.axioms()
     checks = 0
+    z3_ms = 0.0
 
     def check(formulas, text, transition=None):
-        nonlocal checks
+        nonlocal checks, z3_ms
         solver = z3.Solver()
         solver.set(timeout=timeout_ms)
         solver.add(*axioms, *formulas)
         checks += 1
+        start = perf_counter()
         status = solver.check()
-        metadata = dict(checks=checks, failure_type='consecution' if transition else 'initiation',
+        z3_ms += (perf_counter() - start) * 1000
+        metadata = dict(checks=checks, z3_ms=z3_ms, failure_type='consecution' if transition else 'initiation',
                         transition_name=transition.name if transition else None, violated_conjunct=text)
         if status == z3.unknown:
             reason = solver.reason_unknown()
@@ -122,4 +127,4 @@ def verify(protocol: Protocol, strengthening: list[str], timeout_ms: int = 5000)
             result = check([invariant, transition.formula, z3.Not(clause)], text, transition)
             if result is not None:
                 return result
-    return VerificationResult(status='verified', checks=checks)
+    return VerificationResult(status='verified', checks=checks, z3_ms=z3_ms)
